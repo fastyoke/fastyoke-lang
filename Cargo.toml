@@ -1,0 +1,62 @@
+[package]
+name = "fastyoke-lang"
+# Values inlined (rather than `.workspace = true`) so this crate also
+# builds when the Docker image's "workspace root" is backend/Cargo.toml
+# (no [workspace.package] / [workspace.dependencies] / [workspace.lints]
+# block there). Mirrors fastyoke-apps / fastyoke-kernel / fastyoke-forms.
+# `.workspace = true` here panics with "failed to find a workspace root"
+# inside the Docker build. Keep in sync with the repo-root Cargo.toml.
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "MIT"
+description = "The Yoke language: a small, closed DSL for business apps (entities, workflows, pages, rules). Lossless parser, compiler to YokeDoc JSON, decompiler, formatting-preserving printer and editor."
+repository = "https://github.com/fastyoke/fastyoke-lang"
+homepage = "https://www.fastyoke.io/lang"
+documentation = "https://docs.rs/fastyoke-lang"
+readme = "README.md"
+keywords = ["yoke", "dsl", "workflow", "fsm", "low-code"]
+categories = ["parser-implementations", "compilers", "development-tools"]
+# Published files only: the corpus, golden files and integration tests stay in
+# the FastYoke repository (they read files outside this directory).
+include = ["src/**/*", "build.rs", "patterns/*.yoke", "README.md", "LICENSE", "Cargo.toml"]
+
+# Inlined for the same reason as [package] above — copied verbatim from
+# the repo-root [workspace.lints].
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "warn"
+missing_debug_implementations = "warn"
+missing_docs = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+missing_docs_in_private_items = "warn"
+
+[dependencies]
+# A leaf crate: the language never touches a database, a router or the
+# hub's state. serde carries the compiled form and the reports; nothing
+# else is needed.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The ruleset, a leaf over serde: `lint` builds its input from the compiled
+# document and attaches source spans.
+fastyoke-rules = "0.1.0"
+
+[dev-dependencies]
+# The round-trip laws (parse/print, compile/decompile, fmt idempotence) are
+# property tests. Version matches Cargo.lock.
+proptest = "1"
+
+[package.metadata.docs.rs]
+all-features = true

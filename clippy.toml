@@ -1,0 +1,21 @@
+# Workspace-default Clippy configuration for the `crates/*` members.
+# scripts/export-yoke-crates.sh copies it into the public crate repos.
+#
+# Clippy uses the *nearest* clippy.toml walking up from each crate, so
+# `backend` continues to use `backend/clippy.toml` and is unaffected by
+# this file; the new `crates/*` (and `fastyoke-resolver-core`) pick this
+# up. Thresholds mirror `backend/clippy.toml`.
+cognitive-complexity-threshold = 20
+too-many-arguments-threshold = 7
+type-complexity-threshold = 250
+missing-docs-in-crate-items = false
+
+# Allow FastYoke product / technology proper nouns to appear in prose
+# doc comments without backticks (otherwise `clippy::doc_markdown` from
+# the pedantic set demands backticks around every mixed-case word).
+# Actual code identifiers are still expected to be backticked. `..`
+# keeps clippy's built-in default ident list.
+doc-valid-idents = [
+    "FastYoke", "MarTech", "OphirX", "YugabyteDB", "LiteFS", "SQLite",
+    "aPaaS", "TypeScript", "JavaScript", "QuickJS", "WebAssembly", "..",
+]

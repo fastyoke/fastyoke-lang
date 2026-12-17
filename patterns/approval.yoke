@@ -1,0 +1,22 @@
+app `approvals` "Approvals" {
+  tagline  "A request waits for one decision."
+  category "Operations"
+  icon     check
+}
+
+entity Request "Request" plural "Requests" {
+  decision: enum approved, denied
+  reason: text
+
+  workflow {
+    initial Submitted
+    states Submitted, Approved, Denied
+    terminal Approved, Denied
+    guarantee Submitted -> Approved
+    idempotency job, event, client_key
+    invariant decision == "approved" or decision == "denied" or reason == ""
+
+    approve: Submitted -> Approved when decision == "approved" by Manager
+    deny: Submitted -> Denied when decision == "denied" aside by Manager
+  }
+}

@@ -1,0 +1,27 @@
+app `field-service` "Field service" {
+  tagline  "A service work order."
+  category "Operations"
+  icon     box
+  tier     free
+  brand    primary #4f46e5
+}
+
+entity ServiceWorkOrder "Service work order" plural "Service work orders" {
+  notes: longtext
+
+  workflow {
+    initial Dispatched
+    states Dispatched, EnRoute, OnSite, Invoiced, Closed, PartsHold
+    terminal Closed
+    guarantee Dispatched -> EnRoute -> OnSite -> Invoiced -> Closed
+    idempotency job, event, client_key
+
+    dispatch: Dispatched -> EnRoute
+    arrive:   EnRoute -> OnSite
+    note:     OnSite -> OnSite when notes is not null
+    hold:     OnSite -> PartsHold aside
+    release:  PartsHold -> OnSite aside
+    invoice:  OnSite -> Invoiced requires notes
+    close:    Invoiced -> Closed
+  }
+}

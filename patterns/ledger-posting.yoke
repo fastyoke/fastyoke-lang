@@ -1,0 +1,23 @@
+app `ledger` "Ledger" {
+  tagline  "Post an entry, or void the draft."
+  category "Finance"
+  icon     book
+}
+
+entity Entry "Entry" plural "Entries" ledger {
+  amount: money USD
+  memo: text
+  side: enum debit, credit
+
+  workflow {
+    initial Draft
+    states Draft, Posted, Voided
+    terminal Posted, Voided
+    guarantee Draft -> Posted
+    idempotency job, event, client_key
+    invariant amount > 0
+
+    post: Draft -> Posted requires memo by Bookkeeper
+    void: Draft -> Voided aside by Bookkeeper
+  }
+}
