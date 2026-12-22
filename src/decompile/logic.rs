@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `rules[]`, `queries[]`, `scripts[]`, `extensions[]`, `data_io`, `seed`.
 

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The binder, the stage between parsing and emitting: collects every
 //! declared name, checks the references that make a document un-emittable,

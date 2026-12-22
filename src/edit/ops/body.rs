@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `ReplaceBody`: the items of a body — a scope's, or a container
 //! element's — replaced by element lines an assistant (or an operator,

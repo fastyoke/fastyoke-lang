@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The canonical formatter behind `fy fmt`: re-prints any tree in the
 //! canonical layout. Two-space indentation, one item per line inside

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The sample app compiles to the pinned shapes, and every
 //! construct the emitter cannot lower is a `compile/*` error with a span.

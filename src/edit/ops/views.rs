@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `ExtractView` and `InlineView`: a subtree becomes a named `view` whose
 //! parameters are the subtree's free bindings, and a `use` becomes its

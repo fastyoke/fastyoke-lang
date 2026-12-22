@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The generated language reference, committed at [`REFERENCE_PATH`]: every
 //! list and table the grammar is closed by, rendered from the crate's own

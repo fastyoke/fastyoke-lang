@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The property schema (committed at [`SCHEMA_PATH`]) that the Studio's
 //! visual builder reads: every element head, its subject, its option words

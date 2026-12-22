@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The decompiler: a canonical tree for a compiled document, used only
 //! when no source exists. Declarations come out in the order `app,

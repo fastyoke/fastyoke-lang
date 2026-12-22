@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `lint`: the `fastyoke-rules` ruleset run over a source. The source is
 //! parsed and compiled; the compiled document becomes the ruleset's input

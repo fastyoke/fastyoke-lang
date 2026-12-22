@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `.yoke` sources under `examples/` — a rot guard, in the shape of
 //! `corpus.rs` but over sources the crate does not own.
