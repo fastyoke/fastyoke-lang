@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 //! The recursive-descent parser that turns Yoke source into the lossless
 //! concrete syntax tree, the stage between the lexer and the binder.

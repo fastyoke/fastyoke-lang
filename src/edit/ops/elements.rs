@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 //! Element-grained ops: every drag, drop, inspector change, wrap and pin
 //! of the Studio tree editor is one of these, addressed by `(scope, index

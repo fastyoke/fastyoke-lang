@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 //! Parser tests: declarations, logic, data and queries, and the
 //! closed-grammar rejections. Every fixture must print back byte for byte.

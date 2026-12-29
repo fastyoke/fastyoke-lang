@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 //! The compiled form: a typed mirror of `YokeDoc`, the JSON document the
 //! FastYoke server (the hub) installs, plus the additive fields the

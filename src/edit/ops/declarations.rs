@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 //! Declaration-level ops for the code lane (the Studio's source-first
 //! editing surface): components (`script … component`), `spa` pages,

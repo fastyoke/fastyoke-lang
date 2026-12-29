@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT OR Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 
 //! The decompiler prints sugar in the image and literals outside it, and
 //! the round-trip law holds on the sample app and on the `corpus/hub`
