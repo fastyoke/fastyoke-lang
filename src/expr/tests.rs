@@ -512,7 +512,6 @@ fn related_aggregate_guards() -> Result<(), String> {
     for src in [
         "count(*) >= 1",
         "count(Lead) >= 1 or a",
-        "count(Lead) >= 1 and count(Lead) < 5",
         "avg(Lead.mrr) > 1",
         "count(Lead.x) > 1",
         "sum(Payment) > 1",
@@ -526,6 +525,199 @@ fn related_aggregate_guards() -> Result<(), String> {
             "{src}"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn several_aggregates_compile_to_related_all() -> Result<(), String> {
+    let lead_is_this = json!({ "BinOp": ["Eq", col("lead"), { "Param": "this" }] });
+    let order_is_this = json!({ "BinOp": ["Eq", col("order"), { "Param": "this" }] });
+    let src = "count(Activity where lead == this) >= 2 and sum(Payment.amount where order == this) >= 100 and priority is not null";
+    let expected = json!({
+        "kind": "related_all",
+        "clauses": [
+            { "label": "count(Activity where lead == this) >= 2", "agg": "count",
+              "source": { "entity": "Activity" }, "where": lead_is_this, "op": ">=", "n": 2 },
+            { "label": "sum(Payment.amount where order == this) >= 100", "agg": "sum", "field": "amount",
+              "source": { "entity": "Payment" }, "where": order_is_this, "op": ">=", "n": 100 }
+        ],
+        "remainder": { "!=": [{ "var": "priority" }, null] }
+    });
+    assert_eq!(jl(src, Position::Guard)?, expected);
+    assert_eq!(jsonlogic::related_kind(&expected), Some("related_all"));
+    assert_eq!(jsonlogic::lift(&expected), Some(expr(src)?));
+
+    // A label: explicit labels are kept and print back with `as`.
+    let src = r#"count(Activity where lead == this) >= 2 as "Two activities" and count(Note) == 0"#;
+    let got = jl(src, Position::Guard)?;
+    assert_eq!(got["clauses"][0]["label"], "Two activities");
+    assert_eq!(got["clauses"][1]["label"], "count(Note) == 0");
+    assert_eq!(jsonlogic::lift(&got), Some(expr(src)?));
+    assert_eq!(
+        jsonlogic::lift(&got)
+            .map(|e| crate::decompile::print::expr(&e))
+            .as_deref(),
+        Some(src)
+    );
+
+    // One labeled comparison is a related_all of one clause.
+    let got = jl(r#"count(Note) >= 1 as "A note""#, Position::Guard)?;
+    assert_eq!(got["kind"], "related_all");
+    assert_eq!(got["clauses"].as_array().map(Vec::len), Some(1));
+
+    // A built-in source is a related_all even alone.
+    let src = r#"count(jobs where context_record_id == this and current_state == "Open") >= 1"#;
+    let got = jl(src, Position::Guard)?;
+    assert_eq!(got["kind"], "related_all");
+    assert_eq!(got["clauses"][0]["source"], json!({ "builtin": "Jobs" }));
+    assert_eq!(jsonlogic::lift(&got), Some(expr(src)?));
+    let got = jl("sum(inventory_movements.qty_delta) > 0", Position::Guard)?;
+    assert_eq!(
+        got["clauses"][0]["source"],
+        json!({ "builtin": "InventoryMovements" })
+    );
+    assert_eq!(got["clauses"][0]["field"], "qty_delta");
+
+    // Nine is too many.
+    let nine = (0..9)
+        .map(|i| format!("count(Note) >= {i}"))
+        .collect::<Vec<_>>()
+        .join(" and ");
+    assert_eq!(
+        jl_err(&nine, Position::Guard)?.code(),
+        "compile/set-expression-shape"
+    );
+
+    // Order: the compiler keeps clauses in source order and the remainder after.
+    let got = jl(
+        "a and count(Note) >= 1 and count(Lead) >= 1",
+        Position::Guard,
+    )?;
+    assert_eq!(got["clauses"][0]["source"], json!({ "entity": "Note" }));
+    assert_eq!(got["remainder"], json!({ "var": "a" }));
+    Ok(())
+}
+
+#[test]
+fn a_label_outside_a_guard_aggregate_is_refused() -> Result<(), String> {
+    assert_eq!(
+        jl_err(r#"priority > 1 as "High""#, Position::Guard)?.code(),
+        "compile/label-position"
+    );
+    assert_eq!(
+        jl_err(r#"count(Note) >= 1 as "x""#, Position::Validation)?.code(),
+        "compile/label-position"
+    );
+    let scope = Scope::new();
+    let e = expr(r#"a == 1 as "x""#)?;
+    assert!(matches!(
+        dal::lower(&e, &scope),
+        Err(LowerError::LabelPosition)
+    ));
+    Ok(())
+}
+
+#[test]
+fn all_are_lowers_to_one_related_all_clause() -> Result<(), String> {
+    // Counted over the records: one with no job in the state (or no job at
+    // all) blocks.
+    let long = r#"run == this and not (id in (select context_record_id from jobs where current_state == "Approved"))"#;
+    let where_ = dal::lower(&expr(long)?, &Scope::new()).map_err(|e| e.to_string())?;
+    let src = "all Permit where run == this are Approved";
+    let expected = json!({
+        "kind": "related_all",
+        "clauses": [
+            { "label": src, "agg": "count", "source": { "entity": "Permit" },
+              "where": where_, "op": "==", "n": 0 }
+        ]
+    });
+    let got = jl(src, Position::Guard)?;
+    assert_eq!(got, expected);
+    assert_eq!(jsonlogic::lift(&got), Some(expr(src)?));
+    assert_eq!(
+        jsonlogic::lift(&got)
+            .map(|e| crate::decompile::print::expr(&e))
+            .as_deref(),
+        Some(src)
+    );
+
+    // Labeled: the label is kept and prints back with `as`.
+    let src = r#"all Permit where run == this are Approved as "Every permit is approved""#;
+    let got = jl(src, Position::Guard)?;
+    assert_eq!(got["clauses"][0]["label"], "Every permit is approved");
+    assert_eq!(got["clauses"][0]["where"], expected["clauses"][0]["where"]);
+    assert_eq!(
+        jsonlogic::lift(&got)
+            .map(|e| crate::decompile::print::expr(&e))
+            .as_deref(),
+        Some(src)
+    );
+
+    // No `where`.
+    let got = jl("all Task are Done", Position::Guard)?;
+    let where_ = dal::lower(
+        &expr(r#"not (id in (select context_record_id from jobs where current_state == "Done"))"#)?,
+        &Scope::new(),
+    )
+    .map_err(|e| e.to_string())?;
+    assert_eq!(got["clauses"][0]["where"], where_);
+    assert_eq!(jsonlogic::lift(&got), Some(expr("all Task are Done")?));
+
+    // Beside a count and a remainder.
+    let src = "count(Note where lead == this) >= 1 and all Task where lead == this are Done and priority > 1";
+    let got = jl(src, Position::Guard)?;
+    assert_eq!(got["clauses"].as_array().map(Vec::len), Some(2));
+    assert_eq!(
+        got["clauses"][1]["label"],
+        "all Task where lead == this are Done"
+    );
+    assert_eq!(got["remainder"], json!({ ">": [{ "var": "priority" }, 1] }));
+    assert_eq!(jsonlogic::lift(&got), Some(expr(src)?));
+    Ok(())
+}
+
+#[test]
+fn the_long_form_of_all_are_is_an_ordinary_count() -> Result<(), String> {
+    // Written out by hand, the expansion is a plain count over the records:
+    // it compiles and decompiles as written. Only the compiler's own
+    // `related_all` clause lifts back to the sugar.
+    let long = r#"count(Permit where run == this and not (id in (select context_record_id from jobs where current_state == "Approved"))) == 0"#;
+    let sugar = "all Permit where run == this are Approved";
+    let from_long = jl(long, Position::Guard)?;
+    let from_sugar = jl(sugar, Position::Guard)?;
+    assert_eq!(from_long["where"], from_sugar["clauses"][0]["where"]);
+    let lifted = jsonlogic::lift(&from_long).ok_or("no lift")?;
+    assert_eq!(
+        jl(&crate::decompile::print::expr(&lifted), Position::Guard)?,
+        from_long
+    );
+    Ok(())
+}
+
+#[test]
+fn all_are_is_refused_outside_a_guard_condition() -> Result<(), String> {
+    let src = "all Task are Done";
+    assert_eq!(
+        jl_err(src, Position::Validation)?.code(),
+        "compile/all-are-position"
+    );
+    assert_eq!(
+        jl_err(src, Position::BrowserGate)?.code(),
+        "compile/all-are-position"
+    );
+    assert_eq!(
+        jl_err("a or all Task are Done", Position::Guard)?.code(),
+        "compile/all-are-position"
+    );
+    assert_eq!(
+        jl_err("not all Task are Done", Position::Guard)?.code(),
+        "compile/all-are-position"
+    );
+    let e = expr(src)?;
+    assert!(matches!(
+        dal::lower(&e, &Scope::new()),
+        Err(LowerError::AllArePosition)
+    ));
     Ok(())
 }
 
@@ -766,11 +958,7 @@ fn every_aggregate_and_source_lowers() -> Result<(), String> {
     );
     assert_eq!(dal::lift_select(&expected), Some(s));
 
-    for (word, variant) in [
-        ("jobs", "Jobs"),
-        ("event_log", "EventLog"),
-        ("fsm_schemas", "FsmSchemas"),
-    ] {
+    for &(word, variant) in crate::tables::DAL_BUILTINS {
         let s = select(&format!("select id from {word}"))?;
         let expected =
             json!({ "Select": body(json!({ "BuiltIn": variant }), vec![col("id")], Value::Null) });

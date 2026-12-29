@@ -238,6 +238,12 @@ impl Parser {
             } else if p.at_word("idempotency") {
                 p.idempotency_clause();
                 true
+            } else if p.at_word("enforce") && p.nth(1).text == "actors" {
+                p.start(K::EnforceActorsClause);
+                p.bump();
+                p.bump();
+                p.finish();
+                true
             } else if p.at_word("state") && p.nth(1).kind == TokenKind::Ident {
                 p.state_decl();
                 true

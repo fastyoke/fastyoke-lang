@@ -196,6 +196,18 @@ impl DiagMeta {
         "use a number in range for that place"
     );
     diag!(
+        pub COMPILE_ALL_ARE_POSITION,
+        "compile/all-are-position",
+        "`all … are …` is a guard condition and can't appear here",
+        "use it as a top-level condition of a transition's `when`"
+    );
+    diag!(
+        pub COMPILE_LABEL_POSITION,
+        "compile/label-position",
+        "a label names a guard's `count(…)` or `sum(…)` condition and can't appear here",
+        "label only a top-level `count(…)` or `sum(…)` comparison in a transition's `when`"
+    );
+    diag!(
         pub COMPILE_MALFORMED_EXPRESSION,
         "compile/malformed-expression",
         "this text is not a complete expression",
@@ -499,6 +511,7 @@ pub const CATALOG: &[&DiagMeta] = &[
     DiagMeta::SYNTAX_UNTERMINATED_QUOTED_IDENTIFIER,
     DiagMeta::SYNTAX_UNTERMINATED_RAW_STRING,
     DiagMeta::SYNTAX_UNTERMINATED_STRING,
+    DiagMeta::COMPILE_ALL_ARE_POSITION,
     DiagMeta::COMPILE_APP_FIELD,
     DiagMeta::COMPILE_BLOCK_OPTION,
     DiagMeta::COMPILE_CLOSED_GRAMMAR,
@@ -513,6 +526,7 @@ pub const CATALOG: &[&DiagMeta] = &[
     DiagMeta::COMPILE_INFER_SCHEMA,
     DiagMeta::COMPILE_INFER_TIMEOUT,
     DiagMeta::COMPILE_INT_OUT_OF_RANGE,
+    DiagMeta::COMPILE_LABEL_POSITION,
     DiagMeta::COMPILE_MALFORMED_EXPRESSION,
     DiagMeta::COMPILE_MISSING_APP,
     DiagMeta::COMPILE_NOT_A_LITERAL,

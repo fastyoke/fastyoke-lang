@@ -39,7 +39,7 @@ platform installs. Language guide and reference:
 
 ```toml
 [dependencies]
-fastyoke-lang = "0.1"
+fastyoke-lang = "0.2"
 ```
 
 ## Design

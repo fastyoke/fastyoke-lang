@@ -716,6 +716,52 @@ sku: text\n}\n";
     }
 
     #[test]
+    fn enforce_actors_compiles_round_trips_and_lints_when_empty() {
+        let src = "app `posts` \"Posts\" {\n  tagline \"Posts.\"\n  category \"Test\"\n  icon box\n}\n\nentity Post \"Post\" plural \"Posts\" {\n  enforce: text\n\n  workflow {\n    initial Draft\n    states Draft, Published\n    terminal Published\n    idempotency job, event, client_key\n    enforce actors\n\n    publish: Draft -> Published by Publisher\n  }\n}\n";
+        let parsed = parse(src);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let doc = compile(&parsed).expect("compiles");
+        let board = doc.boards.first().expect("one board");
+        assert!(board.enforce_actors);
+        assert_eq!(board.transitions[0].actors, ["Publisher".to_owned()]);
+        assert_eq!(
+            serde_json::to_value(board).expect("serializes")["enforce_actors"],
+            serde_json::json!(true)
+        );
+        let back = crate::print(&crate::decompile(&doc));
+        assert!(back.contains("    enforce actors\n"), "{back}");
+        let again = compile(&parse(&back)).expect("the decompiled source compiles");
+        assert!(again.boards[0].enforce_actors);
+        assert_eq!(
+            crate::fmt(&parse(&back).cst),
+            back,
+            "fmt moves the decompiled source"
+        );
+        let clean = lint(src, Profile::Tenant).expect("lints");
+        assert!(clean
+            .findings
+            .iter()
+            .all(|f| f.rule != "fsm/enforce-actors-empty"));
+
+        let empty = src.replace(" by Publisher", "");
+        let report = lint(&empty, Profile::Tenant).expect("lints");
+        let found = report
+            .findings
+            .iter()
+            .find(|f| f.rule == "fsm/enforce-actors-empty")
+            .expect("nothing to enforce");
+        assert_eq!(found.severity, fastyoke_rules::Severity::Warning);
+
+        let off = src.replace("    enforce actors\n", "");
+        let plain = compile(&parse(&off)).expect("compiles");
+        assert!(!plain.boards[0].enforce_actors);
+        assert!(serde_json::to_value(&plain.boards[0])
+            .expect("serializes")
+            .get("enforce_actors")
+            .is_none());
+    }
+
+    #[test]
     fn a_missing_retry_key_is_a_suggestion_and_accepting_it_writes_the_clause() {
         let src = "app `tasks` \"Tasks\" {\n  tagline \"A task list.\"\n  category \"Test\"\n  icon box\n}\n\nentity Ticket \"Ticket\" plural \"Tickets\" {\n  workflow {\n    initial Open\n    states Open, Closed\n    terminal Closed\n\n    close: Open -> Closed\n  }\n}\n";
         let report = lint(src, Profile::Tenant).expect("lints");

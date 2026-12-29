@@ -178,6 +178,8 @@ pub(crate) const fn is_expr_kind(kind: K) -> bool {
             | K::AggExpr
             | K::InExpr
             | K::IsNullExpr
+            | K::LabeledExpr
+            | K::AllAreExpr
             | K::ExistsExpr
             | K::SubqueryExpr
             | K::FieldRef

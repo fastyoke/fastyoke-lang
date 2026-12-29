@@ -208,8 +208,9 @@ pub enum EditOp {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         boards: Vec<String>,
     },
-    /// Remove a field declaration. Refuses while anything still names it,
-    /// the way [`EditOp::DeleteState`] refuses a state a transition uses.
+    /// Remove a field declaration and its values in seed rows. Refuses while
+    /// anything else still names it, the way [`EditOp::DeleteState`] refuses
+    /// a state a transition uses.
     DeleteField {
         /// The entity that loses the field.
         entity: String,
@@ -839,6 +840,14 @@ pub fn transition_effects(
 ) -> Result<Vec<EffectLine>, EditError> {
     let src = cst.print();
     ops::Planner::new(cst, &src).transition_effects(board, event)
+}
+
+/// Where the document uses a field, in words, once each: the reasons
+/// [`EditOp::DeleteField`] would refuse. Empty when nothing does.
+#[must_use]
+pub fn field_uses(cst: &SyntaxNode, entity: &str, field: &str, boards: &[String]) -> Vec<String> {
+    let src = cst.print();
+    ops::Planner::new(cst, &src).field_uses(entity, field, boards)
 }
 
 /// Plan the splices of `op` over `cst` without applying them.

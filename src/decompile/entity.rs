@@ -327,6 +327,9 @@ fn workflow(
         let parts: Vec<String> = board.idempotency.parts.iter().map(|s| ident(s)).collect();
         w.line(format!("idempotency {}", parts.join(", ")));
     }
+    if board.enforce_actors {
+        w.line("enforce actors");
+    }
     for invariant in &board.invariants {
         if let Some(line) = invariant_source(invariant) {
             w.line(line);

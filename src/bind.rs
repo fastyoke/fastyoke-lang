@@ -163,6 +163,7 @@ pub fn bind_with<'a>(
 ) -> Result<Bound<'a>, Report> {
     let mut binder = Binder::default();
     binder.collect(root);
+    binder.check_all_are(root);
     binder.resolve_views();
     binder.check_uses(root);
     binder.check_packages(root, interfaces);
@@ -399,6 +400,24 @@ impl Binder {
             }
         }
         info
+    }
+
+    /// `all E are S`: when `E` is declared here with a workflow, `S` must be
+    /// one of its states. Another listing's entity isn't checked.
+    fn check_all_are(&mut self, node: &SyntaxNode) {
+        for child in node.child_nodes() {
+            if child.kind() == K::AllAreExpr {
+                let entity = walk::path_text(child).map(|(text, _)| text);
+                let states = entity
+                    .and_then(|e| self.symbols.entities.get(&e))
+                    .and_then(|info| info.workflow.as_ref())
+                    .map(|w| w.states.clone());
+                if let (Some(states), Some(state)) = (states, walk::nth_name(child, 0)) {
+                    self.check_state(&states, &state);
+                }
+            }
+            self.check_all_are(child);
+        }
     }
 
     /// Report `compile/unknown-state` unless `name` is one of `states`.

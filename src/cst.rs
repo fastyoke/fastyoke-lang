@@ -65,6 +65,8 @@ pub enum SyntaxKind {
     GuaranteeClause,
     /// `idempotency job, event, client_key`
     IdempotencyClause,
+    /// `enforce actors`: the workflow's `by` lists are enforced.
+    EnforceActorsClause,
     /// `aliases { State "Label" … }`
     AliasesClause,
     /// One `State "Label"` pair.
@@ -231,6 +233,10 @@ pub enum SyntaxKind {
     InExpr,
     /// `<expr> is [not] null`
     IsNullExpr,
+    /// `<comparison> as "<label>"`: a labeled guard condition.
+    LabeledExpr,
+    /// `all <entity> [where <expr>] are <state>`: a guard condition.
+    AllAreExpr,
     /// `exists ( select … )`
     ExistsExpr,
     /// `( select … )` used as a value.

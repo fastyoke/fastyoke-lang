@@ -80,12 +80,17 @@ impl Parser {
     /// caller to reject.
     fn expr_comparison(&mut self) {
         let cp = self.checkpoint();
+        let all_are = self.at_word("all") && self.at_ident() && self.starts_all_are();
         self.expr_additive();
-        if COMPARISON.iter().any(|op| self.at_punct(op)) || self.at_word("like") {
+        if all_are && self.at_word("as") {
+            // `all … are S as "label"`: the only non-comparison a label takes.
+            self.label_suffix(cp);
+        } else if COMPARISON.iter().any(|op| self.at_punct(op)) || self.at_word("like") {
             self.bump();
             self.expr_additive();
             self.start_at(cp, K::BinaryExpr);
             self.finish();
+            self.label_suffix(cp);
         } else if self.at_word("in") {
             self.bump();
             if self.at_punct("[") {
@@ -104,6 +109,24 @@ impl Parser {
             self.start_at(cp, K::IsNullExpr);
             self.finish();
         }
+    }
+
+    /// `… as "label"` after a comparison: a guard condition's label. `as`
+    /// is contextual, recognized only here (a comparison never continues
+    /// with a field name), so a field named `as` still parses elsewhere.
+    /// Where a label may appear is the compiler's call, not the grammar's.
+    fn label_suffix(&mut self, cp: usize) {
+        if !self.at_word("as") {
+            return;
+        }
+        self.bump();
+        if matches!(self.kind(), TokenKind::Str | TokenKind::RawStr) {
+            self.bump();
+        } else {
+            self.expected("a string label after `as`");
+        }
+        self.start_at(cp, K::LabeledExpr);
+        self.finish();
     }
 
     /// Additive level: a left-associative chain of `+` / `-`.
@@ -211,9 +234,43 @@ impl Parser {
             self.finish();
         } else if is_call {
             self.call_expr(&word);
+        } else if word == "all" && self.starts_all_are() {
+            self.all_are_expr();
         } else {
             self.field_ref();
         }
+    }
+
+    /// `all` begins `all E [where P] are S` only when a word follows that
+    /// isn't an operator, so a field named `all` keeps working
+    /// (`all == 1`, `all and x`).
+    fn starts_all_are(&self) -> bool {
+        let next = self.nth(1);
+        next.is_wordlike()
+            && !["and", "or", "not", "in", "is", "like", "as", "are"]
+                .iter()
+                .any(|w| next.is_word(w))
+    }
+
+    /// `all <path> [where <expr>] are <state>`: every record's lifecycle
+    /// job is in that state. Only a guard condition; the compiler says so.
+    fn all_are_expr(&mut self) {
+        self.start(K::AllAreExpr);
+        self.bump();
+        self.path("an entity after `all`");
+        if self.at_word("where") {
+            self.start(K::WhereClause);
+            self.bump();
+            self.expr();
+            self.finish();
+        }
+        if self.at_word("are") {
+            self.bump();
+            self.name("a state after `are`");
+        } else {
+            self.expected("`are` and a state after `all …`");
+        }
+        self.finish();
     }
 
     /// `<agg>( * | <path> [where <expr>] )`

@@ -8,7 +8,7 @@ appfield    := ("tagline"|"category"|"icon"|"authors"|"industries") value
              | "classification" ("pure_declarative"|"engine_backed")
              | "engine" jsonlit | "extra" jsonlit | "bindings" jsonlit            (literal forms: the manifest, unknown keys, orphan bindings)
              | "catalog" "{" catalogfield* "}"
-catalogfield := "kind" ("app"|"yoke"|"connector"|"app_extension") | "visibility" ("public"|"private")
+catalogfield := "kind" ("app"|"yoke"|"connector"|"app_extension"|"playbook") | "visibility" ("public"|"private")
              | "pricing" ("free" | "recurring" [ident] | "one_time" [ident]) | "version" string   (a const listing's price ids resolve from the environment, so the constant is optional)
              | "owned" "[" identlist "]" | "launch" string | "cap" jsonlit
              | "requires" "[" slug ("," slug)* "]"   (listings that must be installed first; a slug is a dotted listing id)
@@ -23,11 +23,13 @@ type        := "text"|"longtext"|"number"|"money" ident|"boolean"|"date"|"dateti
 modifier    := "required"|"pii"|"hidden"|"readonly"|"label" string|"help" string|"validate" expr string
              | "mask" "except" identlist
              | "allow" identlist
-workflow    := "workflow" "{" "initial" ident "states" identlist ["terminal" identlist] ["guarantee" identlist] ["idempotency" identlist] ["aliases" "{" (ident string)* "}"] (statedecl | transition | invariant)* "}"
+workflow    := "workflow" "{" "initial" ident "states" identlist ["terminal" identlist] ["guarantee" identlist] ["idempotency" identlist] ["enforce" "actors"] ["aliases" "{" (ident string)* "}"] (statedecl | transition | invariant)* "}"
 statedecl   := "state" ident ["color" color] ["sla" duration ["{" effect* "}"]]
 invariant   := "invariant" expr
 transition  := ident ":" identlist "->" ident ["fail" ident] [guard] ["signature"] ["aside"] ["by" identlist] ["idempotency" identlist] ["{" effect* "}"]
 guard       := "requires" identlist | "when" expr | "guard" "jsonlogic" jsonlit
+labeled     := comparison "as" string        (a guard condition's label: only a top-level `count(…)`/`sum(…)` comparison of a `when`)
+allare      := "all" ident ["where" expr] "are" ident ["as" string]   (a guard condition: every `ident` record's lifecycle job is in that state)
 effect      := "do" verb args
              | "do" "append" ident jsonlit
              | "do" "update" ident "set" ident "=" expr ("," ident "=" expr)* ["where" expr]
@@ -56,7 +58,7 @@ param       := ident ":" type
 selectbody  := projlist "from" source ["where" expr] ["by" identlist] ["having" expr]
                ["sort" ident ("asc"|"desc") ("," ident ("asc"|"desc"))*] ["limit" int] ["offset" int]
 projlist    := "*" | proj ("," proj)*        proj := ident | agg "(" ident ")" | agg "(" "*" ")"
-source      := ident | "jobs" | "event_log" | "fsm_schemas"
+source      := ident | "jobs" | "event_log" | "fsm_schemas" | "gl_journal_entries" | "gl_journal_lines" | "inventory_movements" | "inventory_stock"
 script      := "script" ident kind [props] [grant] ("from" string | "js" rawstring)
 kind        := "guard" | "action" | "compute" | "process" | "component"
 props       := "props" "(" prop ("," prop)* ")"

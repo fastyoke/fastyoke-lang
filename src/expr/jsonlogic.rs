@@ -23,9 +23,12 @@
 
 use serde_json::{Map, Number, Value};
 
+use crate::decompile::print;
+use crate::tables::{DAL_BUILTINS, MAX_RELATED_CLAUSES};
+
 use super::{
     comparison_operand, dal, is_ident, operand, unary_operand, AggFunc, AggTarget, BinOp, Expr,
-    Func, Lit, LowerError, Position, Target, PREC_NEG, PREC_NOT,
+    Func, Lit, LowerError, Position, Proj, Select, Target, PREC_NEG, PREC_NOT,
 };
 
 /// Lower an expression for a record-local `position`.
@@ -52,11 +55,152 @@ pub fn lower(expr: &Expr, position: Position) -> Result<Value, LowerError> {
         });
     }
     if position == Position::Guard {
-        if let Some(guard) = related_guard(expr)? {
+        let expanded = expand_all_are(expr);
+        if let Some(guard) = related_guard(&expanded)? {
             return Ok(guard);
         }
     }
     local(expr, position)
+}
+
+/// `count(E where P and not (id in (select context_record_id from jobs
+/// where current_state == "S"))) == 0`: what `all E where P are S` means.
+/// Every matching record must have a lifecycle job in `S`; a record with no
+/// job at all is not in `S`, so it blocks (a record created outside its
+/// workflow must not let the gate through).
+pub(crate) fn all_are_expansion(entity: &str, filter: Option<&Expr>, state: &str) -> Expr {
+    let in_state = Expr::InSubquery {
+        expr: Box::new(Expr::Field(vec!["id".to_owned()])),
+        select: Box::new(Select {
+            projections: vec![Proj::Expr(Expr::Field(
+                vec!["context_record_id".to_owned()],
+            ))],
+            from: "jobs".to_owned(),
+            filter: Some(Expr::Binary(
+                BinOp::Eq,
+                Box::new(Expr::Field(vec!["current_state".to_owned()])),
+                Box::new(Expr::Lit(Lit::Str(state.to_owned()))),
+            )),
+            group_by: Vec::new(),
+            having: None,
+            order: Vec::new(),
+            limit: None,
+            offset: None,
+        }),
+    };
+    let not_in_state = Expr::Not(Box::new(in_state));
+    let filter = match filter {
+        Some(p) => Expr::Binary(BinOp::And, Box::new(p.clone()), Box::new(not_in_state)),
+        None => not_in_state,
+    };
+    Expr::Binary(
+        BinOp::Eq,
+        Box::new(Expr::Agg {
+            func: AggFunc::Count,
+            target: AggTarget::Path(vec![entity.to_owned()]),
+            filter: Some(Box::new(filter)),
+        }),
+        Box::new(Expr::Lit(Lit::Int(0))),
+    )
+}
+
+/// The `all … are` a comparison is the exact expansion of, if any.
+fn as_all_are(comparison: &Expr) -> Option<Expr> {
+    let Expr::Binary(BinOp::Eq, agg, _) = comparison else {
+        return None;
+    };
+    let Expr::Agg {
+        func: AggFunc::Count,
+        target: AggTarget::Path(path),
+        filter: Some(filter),
+    } = agg.as_ref()
+    else {
+        return None;
+    };
+    let [entity] = path.as_slice() else {
+        return None;
+    };
+    let (user_filter, not_in_state) = match filter.as_ref() {
+        Expr::Binary(BinOp::And, lhs, rhs) => (Some(lhs.as_ref()), rhs.as_ref()),
+        other => (None, other),
+    };
+    let Expr::Not(in_state) = not_in_state.unparen() else {
+        return None;
+    };
+    let Expr::InSubquery { expr: id, select } = in_state.unparen() else {
+        return None;
+    };
+    let shape = **id == Expr::Field(vec!["id".to_owned()])
+        && select.from == "jobs"
+        && select.projections
+            == [Proj::Expr(Expr::Field(
+                vec!["context_record_id".to_owned()],
+            ))]
+        && select.group_by.is_empty()
+        && select.having.is_none()
+        && select.order.is_empty()
+        && select.limit.is_none()
+        && select.offset.is_none();
+    if !shape {
+        return None;
+    }
+    let Some(Expr::Binary(BinOp::Eq, column, state)) = select.filter.as_ref() else {
+        return None;
+    };
+    if **column != Expr::Field(vec!["current_state".to_owned()]) {
+        return None;
+    }
+    let Expr::Lit(Lit::Str(state)) = state.as_ref() else {
+        return None;
+    };
+    let candidate = Expr::AllAre {
+        entity: entity.clone(),
+        filter: user_filter.cloned().map(Box::new),
+        state: state.clone(),
+    };
+    // `== 0` exactly: any other count is not the sugar.
+    let Expr::Binary(BinOp::Eq, _, zero) = comparison else {
+        return None;
+    };
+    (**zero == Expr::Lit(Lit::Int(0))).then_some(candidate)
+}
+
+/// Each top-level `all … are` conjunct of a guard becomes its labeled
+/// expansion (auto label: the condition's own source text), so the
+/// related-guard lowering sees an ordinary labeled `count(…)` clause.
+fn expand_all_are(expr: &Expr) -> Expr {
+    let expand = |conjunct: &Expr| -> Expr {
+        match conjunct.unparen() {
+            all @ Expr::AllAre {
+                entity,
+                filter,
+                state,
+            } => Expr::Labeled {
+                expr: Box::new(all_are_expansion(entity, filter.as_deref(), state)),
+                label: print::expr(all),
+            },
+            Expr::Labeled { expr: inner, label } => match inner.unparen() {
+                Expr::AllAre {
+                    entity,
+                    filter,
+                    state,
+                } => Expr::Labeled {
+                    expr: Box::new(all_are_expansion(entity, filter.as_deref(), state)),
+                    label: label.clone(),
+                },
+                _ => conjunct.clone(),
+            },
+            _ => conjunct.clone(),
+        }
+    };
+    let mut iter = conjuncts(expr).into_iter().map(expand);
+    let Some(mut acc) = iter.next() else {
+        return expr.clone();
+    };
+    for term in iter {
+        acc = Expr::Binary(BinOp::And, Box::new(acc), Box::new(term));
+    }
+    acc
 }
 
 /// The `requires a, b` sugar: `{"!!":[{"var":"a"}]}` for one field, an
@@ -91,7 +235,7 @@ pub fn lift_requires(value: &Value) -> Option<Vec<String>> {
     items.iter().map(required_field).collect()
 }
 
-/// The `related_count` / `related_sum` kind of a guard object produced by
+/// The `related_count` / `related_sum` / `related_all` kind of a guard object produced by
 /// [`lower`], or `None` for plain `JSONLogic`. A `JSONLogic` value is an
 /// object with exactly one operator key, so a `kind` key is unambiguous.
 #[must_use]
@@ -100,7 +244,7 @@ pub fn related_kind(value: &Value) -> Option<&str> {
         .as_object()?
         .get("kind")?
         .as_str()
-        .filter(|kind| matches!(*kind, "related_count" | "related_sum"))
+        .filter(|kind| matches!(*kind, "related_count" | "related_sum" | "related_all"))
 }
 
 /// The expression whose lowering is `value`, or `None` when `value` is
@@ -187,6 +331,8 @@ fn local(expr: &Expr, position: Position) -> Result<Value, LowerError> {
         Expr::Agg { .. } | Expr::InSubquery { .. } | Expr::Exists(_) | Expr::Subquery(_) => {
             Err(set_level(position, describe(expr)))
         }
+        Expr::Labeled { .. } => Err(LowerError::LabelPosition),
+        Expr::AllAre { .. } => Err(LowerError::AllArePosition),
     }
 }
 
@@ -348,72 +494,57 @@ struct SetComparison<'a> {
     n: Value,
 }
 
-/// Find the one `count(…)`/`sum(…)` comparison among the top-level
-/// conjuncts of a guard and build the related-aggregate guard object from
-/// it, lowering the other conjuncts as its `remainder`.
+/// One aggregate comparison found among a guard's top-level conjuncts.
+struct Found<'a> {
+    /// The comparison, with its aggregate, operator and bound.
+    cmp: SetComparison<'a>,
+    /// The comparison as written (without its label), for the auto label.
+    written: &'a Expr,
+    /// The explicit `as "…"` label, if any.
+    label: Option<&'a str>,
+}
+
+/// The aggregate comparisons of a guard become a related-record guard.
 ///
-/// Returns `Ok(None)` when there is no such comparison (the guard is plain
-/// `JSONLogic`), and an error for a second aggregate comparison, a
-/// `count(*)`, an aggregate other than `count`/`sum`, or a target that is
-/// not `Entity` / `Entity.field` as the aggregate requires.
+/// One unlabeled comparison over an entity keeps the single-kind form
+/// (`related_count` / `related_sum`), unchanged. Two or more, a labeled
+/// one, or one over a read-only built-in become `related_all`, whose
+/// clauses carry a label (the explicit one, or the comparison's own
+/// source text) and a source (`{"entity": …}` or `{"builtin": …}`).
+// One pass over the conjuncts; the single and multi-clause forms share its state.
+#[allow(clippy::too_many_lines)]
 fn related_guard(expr: &Expr) -> Result<Option<Value>, LowerError> {
-    let mut found: Option<SetComparison<'_>> = None;
+    let mut found: Vec<Found<'_>> = Vec::new();
     let mut rest: Vec<&Expr> = Vec::new();
     for conjunct in conjuncts(expr) {
-        match set_comparison(conjunct.unparen()) {
-            Some(cmp) if found.is_some() => {
-                return Err(shape(format!(
-                    "a second `{}(…)`; a guard hosts one aggregate comparison",
-                    cmp.func.name()
-                )));
-            }
-            Some(cmp) => found = Some(cmp),
-            None => rest.push(conjunct),
+        match conjunct.unparen() {
+            Expr::Labeled { expr: inner, label } => match set_comparison(inner.unparen()) {
+                Some(cmp) => found.push(Found {
+                    cmp,
+                    written: inner.unparen(),
+                    label: Some(label.as_str()),
+                }),
+                None => return Err(LowerError::LabelPosition),
+            },
+            other => match set_comparison(other) {
+                Some(cmp) => found.push(Found {
+                    cmp,
+                    written: other,
+                    label: None,
+                }),
+                None => rest.push(conjunct),
+            },
         }
     }
-    let Some(cmp) = found else {
+    if found.is_empty() {
         return Ok(None);
-    };
-    let AggTarget::Path(path) = cmp.target else {
-        return Err(shape("`count(*)` names no entity".to_owned()));
-    };
-    let (entity, field) = match path.as_slice() {
-        [entity] => (entity.as_str(), None),
-        [entity, field] => (entity.as_str(), Some(field.as_str())),
-        _ => {
-            return Err(shape(format!(
-                "`{}` is not `Entity` or `Entity.field`",
-                path.join(".")
-            )))
-        }
-    };
-    let kind = match (cmp.func, field) {
-        (AggFunc::Count, None) => "related_count",
-        (AggFunc::Count, Some(_)) => {
-            return Err(shape("`count` takes an entity, not a field".to_owned()));
-        }
-        (AggFunc::Sum, Some(_)) => "related_sum",
-        (AggFunc::Sum, None) => return Err(shape("`sum` needs `Entity.field`".to_owned())),
-        (other, _) => {
-            return Err(shape(format!(
-                "`{}(…)` is not a guard kind; only `count` and `sum` are",
-                other.name()
-            )));
-        }
-    };
-    let filter = match cmp.filter {
-        Some(predicate) => dal::lower(predicate, &dal::Scope::new())?,
-        None => Value::Null,
-    };
-    let mut map = Map::new();
-    map.insert("kind".to_owned(), Value::String(kind.to_owned()));
-    map.insert("entity".to_owned(), Value::String(entity.to_owned()));
-    if let Some(field) = field {
-        map.insert("field".to_owned(), Value::String(field.to_owned()));
     }
-    map.insert("where".to_owned(), filter);
-    map.insert("op".to_owned(), Value::String(cmp.op.symbol().to_owned()));
-    map.insert("n".to_owned(), cmp.n);
+    if found.len() > MAX_RELATED_CLAUSES {
+        return Err(shape(format!(
+            "{} aggregate comparisons; a guard hosts at most {MAX_RELATED_CLAUSES}",
+            found.len()
+        )));
+    }
     let remainder = match rest.as_slice() {
         [] => None,
         [one] => Some(local(one, Position::Guard)?),
@@ -424,10 +555,141 @@ fn related_guard(expr: &Expr) -> Result<Option<Value>, LowerError> {
                 .collect::<Result<Vec<_>, _>>()?,
         )),
     };
+    let mut map = Map::new();
+    if let [only] = found.as_slice() {
+        if only.label.is_none() {
+            let parts = clause_parts(&only.cmp)?;
+            if !parts.builtin {
+                map.insert(
+                    "kind".to_owned(),
+                    Value::String(parts.single_kind().to_owned()),
+                );
+                map.insert("entity".to_owned(), Value::String(parts.source.to_owned()));
+                if let Some(field) = parts.field {
+                    map.insert("field".to_owned(), Value::String(field.to_owned()));
+                }
+                map.insert("where".to_owned(), clause_filter(&only.cmp)?);
+                map.insert(
+                    "op".to_owned(),
+                    Value::String(only.cmp.op.symbol().to_owned()),
+                );
+                map.insert("n".to_owned(), only.cmp.n.clone());
+                if let Some(remainder) = remainder {
+                    map.insert("remainder".to_owned(), remainder);
+                }
+                return Ok(Some(Value::Object(map)));
+            }
+        }
+    }
+    let mut clauses = Vec::with_capacity(found.len());
+    for f in &found {
+        let parts = clause_parts(&f.cmp)?;
+        let mut clause = Map::new();
+        let label = f
+            .label
+            .map_or_else(|| print::expr(f.written), str::to_owned);
+        clause.insert("label".to_owned(), Value::String(label));
+        clause.insert("agg".to_owned(), Value::String(parts.agg().to_owned()));
+        if let Some(field) = parts.field {
+            clause.insert("field".to_owned(), Value::String(field.to_owned()));
+        }
+        let mut source = Map::new();
+        if parts.builtin {
+            let variant = DAL_BUILTINS
+                .iter()
+                .find(|(word, _)| *word == parts.source)
+                .map_or(parts.source, |(_, v)| *v);
+            source.insert("builtin".to_owned(), Value::String(variant.to_owned()));
+        } else {
+            source.insert("entity".to_owned(), Value::String(parts.source.to_owned()));
+        }
+        clause.insert("source".to_owned(), Value::Object(source));
+        clause.insert("where".to_owned(), clause_filter(&f.cmp)?);
+        clause.insert("op".to_owned(), Value::String(f.cmp.op.symbol().to_owned()));
+        clause.insert("n".to_owned(), f.cmp.n.clone());
+        clauses.push(Value::Object(clause));
+    }
+    map.insert("kind".to_owned(), Value::String("related_all".to_owned()));
+    map.insert("clauses".to_owned(), Value::Array(clauses));
     if let Some(remainder) = remainder {
         map.insert("remainder".to_owned(), remainder);
     }
     Ok(Some(Value::Object(map)))
+}
+
+/// What one aggregate comparison reads: its source word, whether that word
+/// is a read-only built-in, and the summed field.
+struct ClauseParts<'a> {
+    /// The entity or built-in the clause reads.
+    source: &'a str,
+    /// Whether `source` is a read-only built-in.
+    builtin: bool,
+    /// The summed field; `None` for a count.
+    field: Option<&'a str>,
+}
+
+impl ClauseParts<'_> {
+    /// The aggregate's name in a `related_all` clause.
+    const fn agg(&self) -> &'static str {
+        if self.field.is_some() {
+            "sum"
+        } else {
+            "count"
+        }
+    }
+
+    /// The guard kind when this is the only clause.
+    const fn single_kind(&self) -> &'static str {
+        if self.field.is_some() {
+            "related_sum"
+        } else {
+            "related_count"
+        }
+    }
+}
+
+/// Read a comparison's target, refusing the shapes a guard cannot hold.
+fn clause_parts<'a>(cmp: &SetComparison<'a>) -> Result<ClauseParts<'a>, LowerError> {
+    let AggTarget::Path(path) = cmp.target else {
+        return Err(shape("`count(*)` names no entity".to_owned()));
+    };
+    let (source, field) = match path.as_slice() {
+        [entity] => (entity.as_str(), None),
+        [entity, field] => (entity.as_str(), Some(field.as_str())),
+        _ => {
+            return Err(shape(format!(
+                "`{}` is not `Entity` or `Entity.field`",
+                path.join(".")
+            )))
+        }
+    };
+    match (cmp.func, field) {
+        (AggFunc::Count, None) | (AggFunc::Sum, Some(_)) => {}
+        (AggFunc::Count, Some(_)) => {
+            return Err(shape("`count` takes an entity, not a field".to_owned()));
+        }
+        (AggFunc::Sum, None) => return Err(shape("`sum` needs `Entity.field`".to_owned())),
+        (other, _) => {
+            return Err(shape(format!(
+                "`{}(…)` is not a guard kind; only `count` and `sum` are",
+                other.name()
+            )));
+        }
+    }
+    let builtin = DAL_BUILTINS.iter().any(|(word, _)| *word == source);
+    Ok(ClauseParts {
+        source,
+        builtin,
+        field,
+    })
+}
+
+/// The clause's `where`, lowered; null when it has none.
+fn clause_filter(cmp: &SetComparison<'_>) -> Result<Value, LowerError> {
+    match cmp.filter {
+        Some(predicate) => dal::lower(predicate, &dal::Scope::new()),
+        None => Ok(Value::Null),
+    }
 }
 
 /// The unparenthesised left spine of a top-level `and`.
@@ -649,6 +911,9 @@ fn nary(op: BinOp, first: &Value, rest: &[Value]) -> Option<Expr> {
 /// inconsistent object (a `count` with a field, a `sum` without one, a
 /// non-comparison operator).
 fn lift_related(map: &Map<String, Value>) -> Option<Expr> {
+    if map.get("kind")?.as_str()? == "related_all" {
+        return lift_related_all(map);
+    }
     let func = match map.get("kind")?.as_str()? {
         "related_count" => AggFunc::Count,
         "related_sum" => AggFunc::Sum,
@@ -693,6 +958,84 @@ fn lift_related(map: &Map<String, Value>) -> Option<Expr> {
             Some(acc)
         }
     }
+}
+
+/// A `related_all` guard as its source: the clauses, in order, then the
+/// remainder's conjuncts, joined by `and`. A label equal to the clause's own
+/// source text (the compiler's auto label) prints without `as`. Any shape
+/// outside the compiler's image is `None`.
+fn lift_related_all(map: &Map<String, Value>) -> Option<Expr> {
+    let clauses = map.get("clauses")?.as_array()?;
+    if clauses.is_empty() {
+        return None;
+    }
+    let mut terms = Vec::with_capacity(clauses.len());
+    for clause in clauses {
+        let clause = clause.as_object()?;
+        let source = clause.get("source")?.as_object()?;
+        let word = match (source.get("entity"), source.get("builtin")) {
+            (Some(Value::String(name)), None) => name.clone(),
+            (None, Some(Value::String(variant))) => DAL_BUILTINS
+                .iter()
+                .find(|(_, v)| *v == variant)
+                .map(|(word, _)| (*word).to_owned())?,
+            _ => return None,
+        };
+        let mut path = vec![word];
+        let func = match (clause.get("agg")?.as_str()?, clause.get("field")) {
+            ("count", None) => AggFunc::Count,
+            ("sum", Some(field)) => {
+                path.push(field.as_str()?.to_owned());
+                AggFunc::Sum
+            }
+            _ => return None,
+        };
+        let filter = match clause.get("where") {
+            None | Some(Value::Null) => None,
+            Some(predicate) => Some(Box::new(dal::lift(predicate)?)),
+        };
+        let op = BinOp::from_symbol(clause.get("op")?.as_str()?)?;
+        if !op.is_comparison() || op == BinOp::Like {
+            return None;
+        }
+        let n = number(clause.get("n")?.as_number()?)?;
+        let comparison = Expr::Binary(
+            op,
+            Box::new(Expr::Agg {
+                func,
+                target: AggTarget::Path(path),
+                filter,
+            }),
+            Box::new(n),
+        );
+        let label = clause.get("label")?.as_str()?;
+        // The expansion of `all … are` lifts to the sugar. Its auto label is
+        // either form's source text, so the written long form decompiles to
+        // the sugar too (recompiling relabels it with the sugar's text).
+        let long_label = print::expr(&comparison);
+        let comparison = as_all_are(&comparison).unwrap_or(comparison);
+        if label == print::expr(&comparison) || label == long_label {
+            terms.push(comparison);
+        } else {
+            terms.push(Expr::Labeled {
+                expr: Box::new(comparison),
+                label: label.to_owned(),
+            });
+        }
+    }
+    if let Some(remainder) = map.get("remainder").filter(|r| !r.is_null()) {
+        terms.extend(owned_conjuncts(lift(remainder)?));
+    }
+    let mut iter = terms.into_iter();
+    let mut acc = iter.next()?;
+    for term in iter {
+        acc = Expr::Binary(
+            BinOp::And,
+            Box::new(acc),
+            Box::new(operand(BinOp::And, term, true, true)),
+        );
+    }
+    Some(acc)
 }
 
 /// The unparenthesised left spine of an `and`, by value.

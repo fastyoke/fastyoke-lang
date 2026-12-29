@@ -554,3 +554,23 @@ fn mixed_db_and_sdk_grants_are_refused_not_stripped() -> Result<(), String> {
         set_at(v, "/scripts/0/grants", json!(["read", "sdk:write"]));
     })?)
 }
+#[test]
+fn the_playbook_catalog_kind_round_trips() -> Result<(), String> {
+    let doc = compile_src(
+        "app `playbook-x` \"X\" {\n  catalog { kind playbook pricing one_time }\n}\nentity x_run { workflow { initial Scoping states Scoping, Closed close: Scoping -> Closed when all task where playbook_run_id == this are Done as \"Every task is done\" } }\n",
+    )?;
+    let json = doc.canonical_json().map_err(|e| e.to_string())?;
+    assert_eq!(
+        json.pointer("/catalog/kind"),
+        Some(&json!("playbook")),
+        "{json}"
+    );
+    let source = round_trip(&doc)?;
+    assert!(source.contains("kind    playbook"), "{source}");
+    assert!(
+        source
+            .contains("all task where playbook_run_id == this are Done as \"Every task is done\""),
+        "{source}"
+    );
+    Ok(())
+}

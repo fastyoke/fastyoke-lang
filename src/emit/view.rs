@@ -797,7 +797,7 @@ fn walk_paths(expr: &Expr, visit: &mut dyn FnMut(&[String], bool)) {
             walk_paths(lhs, visit);
             walk_paths(rhs, visit);
         }
-        Expr::IsNull { expr, .. } => walk_paths(expr, visit),
+        Expr::IsNull { expr, .. } | Expr::Labeled { expr, .. } => walk_paths(expr, visit),
         Expr::In { expr, list } => {
             walk_paths(expr, visit);
             for item in list {
@@ -819,6 +819,7 @@ fn walk_paths(expr: &Expr, visit: &mut dyn FnMut(&[String], bool)) {
         | Expr::InSubquery { .. }
         | Expr::Exists(_)
         | Expr::Subquery(_)
-        | Expr::Agg { .. } => {}
+        | Expr::Agg { .. }
+        | Expr::AllAre { .. } => {}
     }
 }

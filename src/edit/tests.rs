@@ -1344,6 +1344,7 @@ fn apply_structural(doc: &mut CompiledDoc, op: &EditOp) -> Result<(), String> {
                     guarantee: Vec::new(),
                     idempotency: crate::compiled::Idempotency::default(),
                     invariants: Vec::new(),
+                    enforce_actors: false,
                 },
             );
         }
@@ -3715,4 +3716,52 @@ fn add_view_keeps_the_body_nesting() {
         src.contains("view lead-card (lead: Lead) {\n  card {\n    text lead.company\n  }\n}\n"),
         "{src}"
     );
+}
+
+#[test]
+fn deleting_a_field_clears_its_seed_values_and_names_its_real_uses() {
+    let app = |page: &str, rows: &str| {
+        format!(
+            "app t \"T\" {{\n  tagline \"t\"\n  category \"t\"\n  icon box\n}}\n\nentity lease \"Lease\" {{\n  code: text\n  notice: number\n  rent: number\n}}\n\nentity unit \"Unit\" {{\n  code: text\n  notice: text\n}}\n{page}\nseed demo {{\n{rows}}}\n"
+        )
+    };
+    let op = |name: &str| EditOp::DeleteField {
+        entity: "lease".to_owned(),
+        name: name.to_owned(),
+        boards: Vec::new(),
+    };
+    let rows = "  lease { code: \"A\", notice: 90, rent: 5 }\n  lease {\n    code: \"B\",\n    notice: 30,\n    rent: 7\n  }\n  unit { code: \"U\", notice: \"kept\" }\n";
+    let src = app("", rows);
+    let cut = |name: &str| {
+        let out = apply(&src, &plan(&crate::parse(&src).cst, &op(name)).unwrap());
+        compile_src(&out).unwrap();
+        out
+    };
+    let middle = cut("notice");
+    assert!(
+        middle.contains("lease { code: \"A\", rent: 5 }"),
+        "{middle}"
+    );
+    assert!(middle.contains("code: \"B\",\n    rent: 7\n"), "{middle}");
+    assert!(
+        middle.contains("notice: \"kept\""),
+        "another entity's field stays: {middle}"
+    );
+    let last = cut("rent");
+    assert!(last.contains("lease { code: \"A\", notice: 90 }"), "{last}");
+    assert!(last.contains("notice: 30\n  }"), "{last}");
+    assert!(cut("code").contains("lease { notice: 90, rent: 5 }"));
+
+    let shown = app(
+        "\npage leases \"Leases\" list {\n  list lease columns [code, notice]\n}\n",
+        rows,
+    );
+    let tree = crate::parse(&shown).cst;
+    assert_eq!(
+        super::field_uses(&tree, "lease", "notice", &[]),
+        ["page `leases`"]
+    );
+    assert!(super::field_uses(&tree, "lease", "rent", &[]).is_empty());
+    let refused = plan(&tree, &op("notice")).unwrap_err().to_string();
+    assert!(refused.contains("still used by page `leases`"), "{refused}");
 }

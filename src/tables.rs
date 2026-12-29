@@ -1058,9 +1058,9 @@ pub const LEXICON: &[LexiconRow] = &[
         rules: "fsm/*",
     },
     LexiconRow {
-        keywords: "initial, states, terminal, guarantee, idempotency",
-        concept: "states, the optional spine, and the optional key",
-        compiled: "boards[].states[], boards[].terminal_states, boards[].guarantee, boards[].idempotency",
+        keywords: "initial, states, terminal, guarantee, idempotency, enforce actors",
+        concept: "states, the optional spine, the optional key, and whether `by` lists are enforced",
+        compiled: "boards[].states[], boards[].terminal_states, boards[].guarantee, boards[].idempotency, boards[].enforce_actors",
         canvas: "State",
         rules: "fsm/*",
     },
@@ -1261,11 +1261,20 @@ pub const DAL_FUNCS: &[&str] = &["Lower", "Upper", "Coalesce", "Length", "Substr
 /// DAL `AggFn` variants.
 pub const DAL_AGGS: &[&str] = &["Count", "Sum", "Avg", "Min", "Max"];
 
+/// The most aggregate comparisons one guard may hold. Mirrors the engine's
+/// `fastyoke_fsm::core::MAX_RELATED_CLAUSES` (the hub tests they agree;
+/// this crate doesn't depend on the engine).
+pub const MAX_RELATED_CLAUSES: usize = 8;
+
 /// DAL built-in sources: the language word and the `BuiltInTable` variant.
 pub const DAL_BUILTINS: &[(&str, &str)] = &[
     ("jobs", "Jobs"),
     ("event_log", "EventLog"),
     ("fsm_schemas", "FsmSchemas"),
+    ("gl_journal_entries", "GlJournalEntries"),
+    ("gl_journal_lines", "GlJournalLines"),
+    ("inventory_movements", "InventoryMovements"),
+    ("inventory_stock", "InventoryStock"),
 ];
 
 #[cfg(test)]

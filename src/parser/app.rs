@@ -140,10 +140,10 @@ impl Parser {
         let word = self.current().text.clone();
         let ok = match word.as_str() {
             "kind" => self.catalog_with(|p| {
-                if p.at_any_word(&["app", "yoke", "connector", "app_extension"]) {
+                if p.at_any_word(&["app", "yoke", "connector", "app_extension", "playbook"]) {
                     p.bump();
                 } else {
-                    p.expected("`app`, `yoke`, `connector` or `app_extension`");
+                    p.expected("`app`, `yoke`, `connector`, `app_extension` or `playbook`");
                 }
             }),
             "visibility" => self.catalog_with(|p| {

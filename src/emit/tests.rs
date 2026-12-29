@@ -185,6 +185,30 @@ fn implicit_ids_are_stable_and_position_sensitive() -> Result<(), String> {
 }
 
 #[test]
+fn the_ledger_and_inventory_builtins_are_read_only() {
+    for word in [
+        "gl_journal_entries",
+        "gl_journal_lines",
+        "inventory_movements",
+        "inventory_stock",
+    ] {
+        for effect in [
+            format!("do update {word} set x = 1"),
+            format!("do delete {word} where id == \"x\""),
+        ] {
+            let errors = errors_of(&format!(
+                "{APP}entity Lead {{ workflow {{ initial A states A go: A -> A {{ {effect} }} }} }}"
+            ));
+            assert_eq!(
+                errors.first().map(|(c, _)| c.as_str()),
+                Some("compile/select-on-write-target-builtin"),
+                "{effect}"
+            );
+        }
+    }
+}
+
+#[test]
 fn update_without_where_compiles_but_builtins_are_read_only() -> Result<(), String> {
     let doc = compile_src(&format!(
         "{APP}entity Lead {{ owner: text workflow {{ initial A states A go: A -> A {{ do update Lead set owner = \"x\" }} }} }}"
@@ -1128,4 +1152,70 @@ fn an_each_limit_past_u32_is_reported_not_dropped() -> Result<(), String> {
         "{err}"
     );
     Ok(())
+}
+
+#[test]
+fn a_labeled_multi_condition_guard_compiles_to_related_all() -> Result<(), String> {
+    let doc = compile_src(&format!(
+        "{APP}entity N {{ l: text }}\nentity L {{ workflow {{ initial A states A, B go: A -> B when count(N where l == this) >= 2 as \"Two notes\" and count(jobs where context_record_id == this) >= 1 }} }}"
+    ))?;
+    let guard = doc
+        .boards
+        .iter()
+        .find(|b| b.entity_name == "L")
+        .and_then(|b| b.transitions.first())
+        .and_then(|t| t.guard.clone())
+        .ok_or("no guard")?;
+    assert_eq!(guard["kind"], "related_all");
+    assert_eq!(guard["clauses"][0]["label"], "Two notes");
+    assert_eq!(guard["clauses"][1]["source"], json!({ "builtin": "Jobs" }));
+    Ok(())
+}
+
+#[test]
+fn a_label_in_a_page_gate_is_refused() {
+    let errors = errors_of(&format!(
+        "{APP}entity L {{ x: number }}\npage p detail L {{ action \"x\" event go visible when x > 1 as \"big\" }}"
+    ));
+    assert!(
+        errors.iter().any(|(c, _)| c == "compile/label-position"),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_gate_over_another_entitys_lifecycle_compiles() -> Result<(), String> {
+    let doc = compile_src(&format!(
+        "{APP}entity Permit {{ run: text\n workflow {{ initial Pending states Pending, Approved approve: Pending -> Approved }} }}\n\
+         entity BudgetLine {{ run: text amount: number }}\n\
+         entity Run {{ name: text\n workflow {{ initial Planning states Planning, Executing\n\
+         start: Planning -> Executing when count(jobs where current_state != \"Approved\" and context_record_id in (select id from Permit where run == this)) == 0 as \"Every permit is approved\" and count(BudgetLine where run == this) >= 1 as \"The budget has a line\" }} }}"
+    ))?;
+    let guard = doc
+        .boards
+        .iter()
+        .find(|b| b.entity_name == "Run")
+        .and_then(|b| b.transitions.first())
+        .and_then(|t| t.guard.clone())
+        .ok_or("no guard")?;
+    assert_eq!(guard["kind"], "related_all");
+    assert_eq!(guard["clauses"][0]["label"], "Every permit is approved");
+    assert_eq!(
+        guard["clauses"][1]["source"],
+        json!({ "entity": "BudgetLine" })
+    );
+    Ok(())
+}
+
+#[test]
+fn all_are_names_a_state_of_a_local_workflow() {
+    let src = "app t \"T\" {}\nentity P { run: text workflow { initial Pending states Pending, Approved go: Pending -> Approved } }\nentity R { workflow { initial A states A, B go: A -> B when all P where run == this are Aproved } }";
+    let errors = errors_of(src);
+    let (code, span) = errors.first().cloned().unwrap_or_default();
+    assert_eq!(code, "compile/unknown-state");
+    assert_eq!(src.get(span.start..span.end), Some("Aproved"));
+
+    // A known state compiles; another listing's entity isn't checked.
+    let ok = "app t \"T\" {}\nentity P { run: text workflow { initial Pending states Pending, Approved go: Pending -> Approved } }\nentity R { workflow { initial A states A, B go: A -> B when all P where run == this are Approved and all task are Done } }";
+    assert!(errors_of(ok).is_empty(), "{:?}", errors_of(ok));
 }
