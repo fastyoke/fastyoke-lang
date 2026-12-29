@@ -399,3 +399,40 @@ entity Project "Project" plural "Projects" {
         "{err:?}"
     );
 }
+
+#[test]
+fn a_guard_condition_takes_a_label() {
+    let tree = assert_clean(
+        "app t \"T\" {}\nentity L { workflow { initial A states A, B go: A -> B when count(N where l == this) >= 1 as \"A note\" and sum(P.amount) > 0 as \"Paid\" and x } }\n",
+    );
+    assert_eq!(count_kind(&tree, K::LabeledExpr), 2);
+}
+
+#[test]
+fn as_needs_a_string_and_stays_a_field_name_elsewhere() {
+    assert!(!codes("app t \"T\" {}\nentity L { workflow { initial A states A go: A -> A when count(N) >= 1 as label } }\n").is_empty());
+    let tree = assert_clean("app t \"T\" {}\nentity L { as: text workflow { initial A states A go: A -> A when as == \"x\" } }\n");
+    assert_eq!(count_kind(&tree, K::LabeledExpr), 0);
+}
+
+#[test]
+fn all_are_parses_with_and_without_where_and_a_label() {
+    let tree = assert_clean(
+        "app t \"T\" {}\nentity L { workflow { initial A states A, B go: A -> B when all Permit where run == this are Approved as \"Permits\" and all Task are Done } }\n",
+    );
+    assert_eq!(count_kind(&tree, K::AllAreExpr), 2);
+    assert_eq!(count_kind(&tree, K::LabeledExpr), 1);
+}
+
+#[test]
+fn all_stays_a_field_name_before_an_operator() {
+    let tree = assert_clean(
+        "app t \"T\" {}\nentity L { all: number workflow { initial A states A go: A -> A when all == 1 and all and x } }\n",
+    );
+    assert_eq!(count_kind(&tree, K::AllAreExpr), 0);
+}
+
+#[test]
+fn all_without_are_is_a_syntax_error() {
+    assert!(!codes("app t \"T\" {}\nentity L { workflow { initial A states A go: A -> A when all Permit where x == 1 } }\n").is_empty());
+}

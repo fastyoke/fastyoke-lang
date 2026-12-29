@@ -233,6 +233,7 @@ mod tests {
             guarantee: guarantee.iter().map(|state| (*state).to_owned()).collect(),
             idempotency: Idempotency::default(),
             invariants: Vec::new(),
+            enforce_actors: false,
         }
     }
 

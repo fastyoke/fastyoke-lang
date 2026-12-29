@@ -182,6 +182,8 @@ pub fn lower(expr: &Expr, scope: &Scope) -> Result<Value, LowerError> {
         ))),
         Expr::List(_) => Err(unsupported("a list value; use `in [ … ]`")),
         Expr::Object(_) => Err(unsupported("an object literal")),
+        Expr::Labeled { .. } => Err(LowerError::LabelPosition),
+        Expr::AllAre { .. } => Err(LowerError::AllArePosition),
     }
 }
 

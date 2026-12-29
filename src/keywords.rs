@@ -115,6 +115,7 @@ pub const CONTEXTUAL_GROUPS: &[(&str, &[&str])] = &[
             "yoke",
             "connector",
             "app_extension",
+            "playbook",
         ],
     ),
     (
@@ -144,13 +145,15 @@ pub const CONTEXTUAL_GROUPS: &[(&str, &[&str])] = &[
         &["place", "conflict", "edge", "replicated", "lww", "reject"],
     ),
     (
-        "`workflow { … }` clauses, state decorations and the guard literal",
+        "`workflow { … }` clauses, state decorations, the guard literal, a guard condition's label and `all … are`",
         &[
             "initial",
             "states",
             "terminal",
             "guarantee",
             "idempotency",
+            "enforce",
+            "actors",
             "client_key",
             "aside",
             "aliases",
@@ -161,6 +164,9 @@ pub const CONTEXTUAL_GROUPS: &[(&str, &[&str])] = &[
             "jsonlogic",
             "fail",
             "invariant",
+            "as",
+            "all",
+            "are",
         ],
     ),
     (

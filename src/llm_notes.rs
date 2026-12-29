@@ -146,6 +146,7 @@ fn body(out: &mut String) {
     source(out);
     blocks(out);
     examples(out);
+    local_runtime(out);
     replying(out);
 }
 
@@ -271,6 +272,38 @@ fn blocks(out: &mut String) {
             }
         );
     }
+}
+
+/// What `npx fastyoke dev` refuses. The rule list is
+/// `frontend/sdk-local/src/runtime/yoke/support.ts`; that file decides.
+fn local_runtime(out: &mut String) {
+    let _ = writeln!(out, "\n## Running a source locally\n");
+    let _ = writeln!(
+        out,
+        "`npx fastyoke init --yoke` writes an `app.yoke`, and `npx fastyoke dev` runs it \
+         with no account. That local runtime runs part of the language and refuses the \
+         whole file when it uses anything else, naming each line. When the ask is a source \
+         that runs there:\n"
+    );
+    let _ = writeln!(
+        out,
+        "- Use entities, fields, states, transitions, `when`, `requires`, `by`, \
+         `idempotency`, `invariant` and `seed` rows. Pages, views, navigation, labels and \
+         queries load and are ignored."
+    );
+    let _ = writeln!(
+        out,
+        "- Leave out `do` effects, `fail`, `sla`, `signature`, `bindings`, `ledger` and \
+         rollup entities, `place`, packages and extensions; the field rules `mask`, \
+         `allow`, `validate`, `computed`, `sequence` and `on delete`; guards that count \
+         other records or name a rule; and an `invariant` on an entity with no `workflow`."
+    );
+    let _ = writeln!(
+        out,
+        "- A `by` role is granted when the token is made: \
+         `npx fastyoke token --user sam --role editor --as Manager`. A workflow whose \
+         `idempotency` names `client_key` needs one in every transition request."
+    );
 }
 
 /// Append `## Reserved words` (from [`RESERVED`]) and `## Replying`, the

@@ -39,7 +39,7 @@ pub const SITE_ROOT: &str = "web/content-lang";
 ///
 /// `fastyoke-lang` is a leaf and does not depend on `fastyoke-rules`.
 /// `fastyoke-rules` asserts `RULESET_VERSION` equals this literal.
-const SITE_RULESET_VERSION: &str = "1.7";
+const SITE_RULESET_VERSION: &str = "1.8";
 
 /// Where the public version stamp lives, relative to the repository root.
 pub const VERSIONS_PATH: &str = "web/content-lang/versions.json";

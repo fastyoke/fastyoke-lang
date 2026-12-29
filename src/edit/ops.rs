@@ -1351,7 +1351,8 @@ impl<'a> Planner<'a> {
     ///
     /// Refuses while any site still references the field (a silently
     /// stripped guard is worse than a refused edit), while an unattributed
-    /// board lists it, and when it is the entity's only field.
+    /// board lists it, and when it is the entity's only field. Seed rows do
+    /// not count: they are example records, so the field's values go with it.
     fn delete_field(
         &self,
         entity: &str,
@@ -1363,9 +1364,11 @@ impl<'a> Planner<'a> {
         // A delete that silently strips a guard is worse than a refused
         // edit, so anything still naming the field stops it — the rule
         // `delete_state` follows for a state a transition still uses.
-        if !self.field_sites(entity, name, boards).is_empty() {
+        let uses = self.field_uses(entity, name, boards);
+        if !uses.is_empty() {
             return Err(EditError::Invalid(format!(
-                "field `{name}` of `{entity}` is still used; remove those uses first"
+                "field `{name}` of `{entity}` is still used by {}; remove those uses first",
+                uses.join(", ")
             )));
         }
         if walk::children(self.entity(entity)?, K::FieldDecl).count() == 1 {
@@ -1373,7 +1376,87 @@ impl<'a> Planner<'a> {
                 "`{entity}` keeps at least one field"
             )));
         }
-        Ok(vec![self.remove_item(decl)])
+        let mut splices: Vec<Splice> = self
+            .seed_members(entity, name)
+            .into_iter()
+            .map(|member| self.remove_member(member))
+            .collect();
+        splices.push(self.remove_item(decl));
+        Ok(splices)
+    }
+
+    /// Where the document uses `field` of `entity`, in words, once each:
+    /// "the workflow of `lease`", "page `leases`", "query `expiring`".
+    /// Seed rows are left out; [`Self::delete_field`] clears those itself.
+    pub(super) fn field_uses(&self, entity: &str, field: &str, boards: &[String]) -> Vec<String> {
+        let seeded: Vec<Span> = walk::children(self.root, K::SeedDecl)
+            .map(SyntaxNode::span)
+            .collect();
+        let mut uses: Vec<String> = Vec::new();
+        for site in self.field_sites(entity, field, boards) {
+            let holds = |span: Span| span.start <= site.start && site.end <= span.end;
+            if seeded.iter().any(|s| holds(*s)) {
+                continue;
+            }
+            let named = |kind: K, what: &str| {
+                walk::children(self.root, kind)
+                    .find(|n| holds(n.span()))
+                    .and_then(|n| walk::nth_name(n, 0))
+                    .map(|n| format!("{what} `{}`", n.text))
+            };
+            let place = named(K::PageDecl, "page")
+                .or_else(|| named(K::QueryDecl, "query"))
+                .unwrap_or_else(|| format!("the workflow of `{entity}`"));
+            if !uses.contains(&place) {
+                uses.push(place);
+            }
+        }
+        uses
+    }
+
+    /// The members of `entity`'s seed rows that give `field` a value. A key
+    /// nested inside a value is part of that value, not this field.
+    fn seed_members(&self, entity: &str, field: &str) -> Vec<&'a SyntaxNode> {
+        walk::children(self.root, K::SeedDecl)
+            .flat_map(|seed| walk::children(seed, K::SeedRow))
+            .filter(|row| walk::nth_name(row, 0).is_some_and(|n| n.text == entity))
+            .filter_map(|row| walk::child(row, K::ObjectLit))
+            .flat_map(|object| walk::children(object, K::ObjectMember))
+            .filter(|m| walk::first_word(m).is_some_and(|t| t.name() == field))
+            .collect()
+    }
+
+    /// Remove `key: value` with the comma that separates it, and its whole
+    /// line when nothing else is on it.
+    fn remove_member(&self, member: &SyntaxNode) -> Splice {
+        let blank = |c: char| c == ' ' || c == '\t';
+        let Span { mut start, mut end } = member.span();
+        let rest = self.src.get(end..).unwrap_or_default();
+        let after = rest.trim_start();
+        if after.starts_with(',') {
+            end += rest.len() - after.len() + 1;
+            let line = self.line_start(start);
+            let alone = self
+                .src
+                .get(line..start)
+                .is_some_and(|s| s.chars().all(blank));
+            let tail = self.src.get(end..).unwrap_or_default();
+            let next = tail.trim_start_matches(blank);
+            end += tail.len() - next.len();
+            if alone && next.starts_with(self.newline) {
+                start = line;
+                end += self.newline.len();
+            }
+        } else if let Some(before) = self.src.get(..start) {
+            // The last member: the comma to drop is the one before it.
+            if let Some(kept) = before.trim_end().strip_suffix(',') {
+                start = kept.len();
+            }
+        }
+        Splice {
+            span: Span::new(start, end),
+            text: String::new(),
+        }
     }
 
     /// Refuse when a board summary names the field and the caller has not

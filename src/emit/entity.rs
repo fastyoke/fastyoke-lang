@@ -405,6 +405,7 @@ impl Emitter<'_> {
             })
             .unwrap_or_default();
         let invariants = self.invariants_of(node);
+        let enforce_actors = walk::child(node, K::EnforceActorsClause).is_some();
         self.state_decorations(entity, node, &mut states);
         let mut transitions = Vec::new();
         for decl in walk::children(node, K::TransitionDecl) {
@@ -439,6 +440,7 @@ impl Emitter<'_> {
             guarantee,
             idempotency,
             invariants,
+            enforce_actors,
         });
     }
 

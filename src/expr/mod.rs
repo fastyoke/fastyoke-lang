@@ -437,6 +437,27 @@ pub enum Expr {
     List(Vec<Expr>),
     /// `{ key: value, … }`
     Object(Vec<(String, Expr)>),
+    /// `<comparison> as "<label>"`: a labeled guard condition. Meaningful
+    /// only as a top-level `count(…)`/`sum(…)` conjunct of a guard; every
+    /// other position refuses it ([`LowerError::LabelPosition`]).
+    Labeled {
+        /// The labeled comparison.
+        expr: Box<Expr>,
+        /// The label.
+        label: String,
+    },
+    /// `all <entity> [where <filter>] are <state>`: every record of the
+    /// entity (that matches) has its lifecycle job in `state`. A guard
+    /// condition only; it lowers to a `related_all` clause counting the
+    /// jobs not in `state` ([`LowerError::AllArePosition`] elsewhere).
+    AllAre {
+        /// The entity.
+        entity: String,
+        /// The `where` predicate over the entity's records.
+        filter: Option<Box<Expr>>,
+        /// The state every matching record's job must be in.
+        state: String,
+    },
 }
 
 impl Expr {
@@ -446,7 +467,11 @@ impl Expr {
         match self {
             Self::Binary(op, ..) => Some(op.precedence()),
             Self::Not(_) => Some(PREC_NOT),
-            Self::IsNull { .. } | Self::In { .. } | Self::InSubquery { .. } => Some(PREC_CMP),
+            Self::IsNull { .. }
+            | Self::In { .. }
+            | Self::InSubquery { .. }
+            | Self::Labeled { .. }
+            | Self::AllAre { .. } => Some(PREC_CMP),
             Self::Neg(_) => Some(PREC_NEG),
             _ => None,
         }
@@ -653,6 +678,10 @@ pub enum LowerError {
         /// The target that was asked for.
         target: Target,
     },
+    /// A label (`as "…"`) outside a guard's top-level aggregate comparison.
+    LabelPosition,
+    /// `all … are …` outside a guard's top-level conditions.
+    AllArePosition,
 }
 
 impl LowerError {
@@ -676,6 +705,8 @@ impl LowerError {
                 ..
             } => DiagMeta::COMPILE_NOT_IN_DAL,
             Self::WrongTarget { .. } => DiagMeta::COMPILE_WRONG_TARGET,
+            Self::LabelPosition => DiagMeta::COMPILE_LABEL_POSITION,
+            Self::AllArePosition => DiagMeta::COMPILE_ALL_ARE_POSITION,
         }
     }
 
@@ -714,6 +745,14 @@ impl fmt::Display for LowerError {
             Self::WrongTarget { position, target } => {
                 write!(f, "a {} does not lower to {}", position.name(), target.name())
             }
+            Self::LabelPosition => write!(
+                f,
+                "a label (`as \"…\"`) names a guard's `count(…)` or `sum(…)` condition and can't appear here"
+            ),
+            Self::AllArePosition => write!(
+                f,
+                "`all … are …` is a guard condition and can't appear here"
+            ),
         }
     }
 }
@@ -742,6 +781,8 @@ pub fn from_cst(node: &SyntaxNode) -> Result<Expr, Diagnostic> {
         K::AggExpr => aggregate(node),
         K::InExpr => in_expr(node),
         K::IsNullExpr => is_null(node),
+        K::LabeledExpr => labeled(node),
+        K::AllAreExpr => all_are(node),
         K::ExistsExpr => Ok(Expr::Exists(Box::new(subquery(single_node(node)?)?))),
         K::SubqueryExpr => Ok(Expr::Subquery(Box::new(subquery(node)?))),
         K::ListLit => Ok(Expr::List(items(node)?)),
@@ -1028,6 +1069,50 @@ fn aggregate(node: &SyntaxNode) -> Result<Expr, Diagnostic> {
         func,
         target,
         filter,
+    })
+}
+
+/// `all <entity> [where <expr>] are <state>`.
+fn all_are(node: &SyntaxNode) -> Result<Expr, Diagnostic> {
+    let path = node
+        .child_nodes()
+        .find(|n| n.kind() == K::Path)
+        .ok_or_else(|| malformed(node, "`all` without an entity"))?;
+    let entity = match path_names(path).as_slice() {
+        [one] => one.clone(),
+        _ => return Err(malformed(node, "`all` takes an entity, not a field")),
+    };
+    let state = node
+        .child_nodes()
+        .find(|n| n.kind() == K::Name)
+        .and_then(|n| direct_tokens(n).next())
+        .map(|t| t.name().to_owned())
+        .ok_or_else(|| malformed(node, "`all …` without `are` and a state"))?;
+    let filter = node
+        .child_nodes()
+        .find(|n| n.kind() == K::WhereClause)
+        .map(|clause| from_cst(single_node(clause)?))
+        .transpose()?
+        .map(Box::new);
+    Ok(Expr::AllAre {
+        entity,
+        filter,
+        state,
+    })
+}
+
+/// `<comparison> as "<label>"`.
+fn labeled(node: &SyntaxNode) -> Result<Expr, Diagnostic> {
+    let token = direct_tokens(node)
+        .find(|t| matches!(t.kind, TokenKind::Str | TokenKind::RawStr))
+        .ok_or_else(|| malformed(node, "a label needs a string after `as`"))?;
+    let label = match token.kind {
+        TokenKind::RawStr => raw_content(&token.text),
+        _ => unescape(&token.text),
+    };
+    Ok(Expr::Labeled {
+        expr: Box::new(from_cst(single_node(node)?)?),
+        label,
     })
 }
 

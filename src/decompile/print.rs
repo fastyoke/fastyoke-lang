@@ -114,6 +114,21 @@ pub(crate) fn expr(e: &Expr) -> String {
             select: s,
         } => format!("{} in ({})", expr(inner), select(s)),
         Expr::Exists(s) => format!("exists ({})", select(s)),
+        Expr::Labeled { expr: inner, label } => {
+            format!("{} as {}", expr(inner), lit(&Lit::Str(label.clone())))
+        }
+        Expr::AllAre {
+            entity,
+            filter,
+            state,
+        } => {
+            let entity = path(std::slice::from_ref(entity));
+            let state = path(std::slice::from_ref(state));
+            match filter {
+                Some(predicate) => format!("all {entity} where {} are {state}", expr(predicate)),
+                None => format!("all {entity} are {state}"),
+            }
+        }
         Expr::Subquery(s) => format!("({})", select(s)),
         Expr::Call(func, args) => format!("{}({})", func.name(), items(args)),
         Expr::Agg {

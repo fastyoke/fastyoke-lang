@@ -217,6 +217,10 @@ pub struct Board {
     /// expression. Empty when the workflow names none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invariants: Vec<Value>,
+    /// `enforce actors`: firing a transition that names `by` roles requires
+    /// one of those roles (or admin). False keeps `by` as documentation.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub enforce_actors: bool,
 }
 
 /// The atoms of an idempotency key, in source order.
@@ -280,7 +284,8 @@ pub struct Transition {
     /// Target state.
     pub to: String,
     /// The guard, tagged on `kind` (`json_logic` with the operator keys
-    /// beside the tag, or a `related_count` / `related_sum` object).
+    /// beside the tag, or a `related_count` / `related_sum` /
+    /// `related_all` object).
     pub guard: Option<Value>,
     /// Engine actions (`do …`), each `{ action_type, payload_template }`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -833,7 +838,7 @@ pub struct Param {
 /// Marketplace catalog fields (`app { catalog { … } }`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Catalog {
-    /// `app`, `yoke`, `connector` or `app_extension`.
+    /// `app`, `yoke`, `connector`, `app_extension` or `playbook`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// `public` or `private`.
