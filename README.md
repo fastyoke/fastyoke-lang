@@ -148,6 +148,9 @@ Licensed under either of
 
 at your option.
 
+If you pass it on under the Apache License, keep the text of
+[NOTICE.md](https://github.com/fastyoke/fastyoke-lang/blob/main/NOTICE.md) with it, as section 4 of that license asks.
+
 [`keywords`]: https://docs.rs/fastyoke-lang/latest/fastyoke_lang/keywords/index.html
 [`tables`]: https://docs.rs/fastyoke-lang/latest/fastyoke_lang/tables/index.html
 [`diagnostics`]: https://docs.rs/fastyoke-lang/latest/fastyoke_lang/diagnostics/index.html

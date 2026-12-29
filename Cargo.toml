@@ -19,7 +19,7 @@ keywords = ["yoke", "dsl", "workflow", "fsm", "low-code"]
 categories = ["parser-implementations", "compilers", "development-tools"]
 # Published files only: the corpus, golden files and integration tests stay in
 # the FastYoke repository (they read files outside this directory).
-include = ["src/**/*", "build.rs", "patterns/*.yoke", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "Cargo.toml"]
+include = ["src/**/*", "build.rs", "patterns/*.yoke", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE.md", "Cargo.toml"]
 
 # Inlined for the same reason as [package] above — copied verbatim from
 # the repo-root [workspace.lints].
