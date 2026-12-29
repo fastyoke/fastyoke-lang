@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 //! The emitter: the only writer of compiled JSON. It walks a bound tree
 //! once and produces a [`CompiledDoc`], reporting every construct it

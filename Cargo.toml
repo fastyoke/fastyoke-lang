@@ -9,7 +9,7 @@ name = "fastyoke-lang"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.82"
-license = "MIT"
+license = "Apache-2.0"
 description = "The Yoke language: a small, closed DSL for business apps (entities, workflows, pages, rules). Lossless parser, compiler to YokeDoc JSON, decompiler, formatting-preserving printer and editor."
 repository = "https://github.com/fastyoke/fastyoke-lang"
 homepage = "https://www.fastyoke.io/lang"
@@ -19,7 +19,7 @@ keywords = ["yoke", "dsl", "workflow", "fsm", "low-code"]
 categories = ["parser-implementations", "compilers", "development-tools"]
 # Published files only: the corpus, golden files and integration tests stay in
 # the FastYoke repository (they read files outside this directory).
-include = ["src/**/*", "build.rs", "patterns/*.yoke", "README.md", "LICENSE", "Cargo.toml"]
+include = ["src/**/*", "build.rs", "patterns/*.yoke", "README.md", "LICENSE", "NOTICE.md", "Cargo.toml"]
 
 # Inlined for the same reason as [package] above — copied verbatim from
 # the repo-root [workspace.lints].

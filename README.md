@@ -8,7 +8,7 @@ edits Yoke source.
 
 [![crates.io](https://img.shields.io/crates/v/fastyoke-lang.svg)](https://crates.io/crates/fastyoke-lang)
 [![docs.rs](https://docs.rs/fastyoke-lang/badge.svg)](https://docs.rs/fastyoke-lang)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/fastyoke/fastyoke-lang/blob/main/LICENSE)
+[![license: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/fastyoke/fastyoke-lang/blob/main/LICENSE)
 
 ```yoke
 app `approvals` "Approvals" {
@@ -141,7 +141,13 @@ Diagnostics have stable kebab-case codes (`syntax/*`, `compile/*`) listed in
 
 ## License
 
-MIT. See [LICENSE](https://github.com/fastyoke/fastyoke-lang/blob/main/LICENSE).
+[Apache License, Version 2.0](https://github.com/fastyoke/fastyoke-lang/blob/main/LICENSE), © 2026 FastYoke, Inc.
+
+If you pass this crate on, or something built from it, section 4 of the license
+asks you to keep our copyright notices and the text of
+[NOTICE.md](https://github.com/fastyoke/fastyoke-lang/blob/main/NOTICE.md), and to say which files you changed.
+
+Version 0.1.0 was released under the MIT license and stays under it.
 
 [`keywords`]: https://docs.rs/fastyoke-lang/latest/fastyoke_lang/keywords/index.html
 [`tables`]: https://docs.rs/fastyoke-lang/latest/fastyoke_lang/tables/index.html

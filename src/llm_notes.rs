@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 //! The notes a model needs to write Yoke that compiles and lints clean,
 //! committed at [`NOTES_PATH`]. One text, generated from the crate's

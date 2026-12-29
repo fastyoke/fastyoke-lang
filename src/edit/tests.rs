@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 FastYoke, Inc.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 
 //! Every op on a fixture with comments and odd spacing.
 //! Each case checks both halves of the formatting-preservation guarantee:
